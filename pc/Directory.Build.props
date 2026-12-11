@@ -1,0 +1,15 @@
+<Project>
+  <!-- Configuración común a todos los proyectos de pc/. La versión debe coincidir con el tag del release. -->
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <Authors>Fabricio Mena Mejia</Authors>
+    <Product>Wakey-Wakey</Product>
+    <Copyright>Copyright (c) 2026 Fabricio Mena Mejia</Copyright>
+    <SatelliteResourceLanguages>es</SatelliteResourceLanguages>
+  </PropertyGroup>
+</Project>
