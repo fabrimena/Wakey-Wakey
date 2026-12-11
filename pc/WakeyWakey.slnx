@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/WakeyWakey.Core/WakeyWakey.Core.csproj" />
+    <Project Path="src/WakeyWakey.Host/WakeyWakey.Host.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/WakeyWakey.Core.Tests/WakeyWakey.Core.Tests.csproj" />
+  </Folder>
+</Solution>

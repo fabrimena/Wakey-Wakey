@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Lógica sin dependencias de Windows: protocolo, vinculación, criptografía y lectura del video.
+       Se prueba en cualquier sistema. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>WakeyWakey.Core</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BouncyCastle.Cryptography" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="WakeyWakey.Core.Tests" />
+  </ItemGroup>
+
+</Project>
