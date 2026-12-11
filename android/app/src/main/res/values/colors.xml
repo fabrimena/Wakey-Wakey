@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Se usan antes de que Compose dibuje (ventana y splash) para evitar el destello blanco. -->
+    <color name="background">#FF0E0E10</color>
+    <color name="icon_background">#FF151518</color>
+</resources>

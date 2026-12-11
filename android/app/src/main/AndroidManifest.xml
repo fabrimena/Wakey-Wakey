@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Conexión con la PC (TCP/TLS y UDP en la red local o por Tailscale). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Saber si el celular está en Wi-Fi: vincular exige estar en la misma red que la PC. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Desbloquear la app con huella (o con el PIN del celular como respaldo). -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
+    <!-- Sin respaldo: las llaves del Keystore no se pueden copiar a otro teléfono, así que un respaldo
+         restauraría PCs que ya no se pueden usar. Además, nada de la app debe salir del teléfono. -->
+    <application
+        android:name=".WakeyApp"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.WakeyWakey"
+        tools:targetApi="35">
+
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|uiMode"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>
