@@ -1,0 +1,37 @@
+# Gradle (android/)
+.gradle/
+build/
+!android/gradle/wrapper/gradle-wrapper.jar
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+.kotlin/
+captures/
+.externalNativeBuild/
+.cxx/
+local.properties
+
+# .NET (pc/)
+bin/
+obj/
+.vs/
+*.user
+TestResults/
+artifacts/
+
+# FFmpeg descargado para compilar o probar (no se versiona)
+pc/tools/ffmpeg/
+
+# Llaves y certificados (nunca se suben al repositorio)
+*.jks
+*.keystore
+*.pfx
+*.p12
+*.pem
+*.key
+keystore.properties
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
