@@ -5,7 +5,7 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -351,7 +351,7 @@ private fun Toolbar(
                     }
                     if (state.monitors.size > 1) {
                         val current = state.monitors.indexOfFirst { it.index == state.video?.monitor } + 1
-                        ToolbarButton("Pantalla $current/${state.monitors.size}", onMonitor)
+                        ToolbarButton("Pantalla $current/${state.monitors.size}", onClick = onMonitor)
                     }
                     Box {
                         ToolbarButton("Calidad: ${state.quality}") { qualityMenu = true }
@@ -371,7 +371,7 @@ private fun Toolbar(
                             }
                         }
                     }
-                    ToolbarButton("Terminar", onExit, color = MaterialTheme.colorScheme.error)
+                    ToolbarButton("Terminar", color = MaterialTheme.colorScheme.error, onClick = onExit)
                 }
             }
         }
@@ -379,7 +379,7 @@ private fun Toolbar(
 }
 
 @Composable
-private fun ToolbarButton(label: String, onClick: () -> Unit, color: Color = Color.White) {
+private fun ToolbarButton(label: String, color: Color = Color.White, onClick: () -> Unit) {
     Surface(onClick = onClick, shape = RoundedCornerShape(12.dp), color = Color.White.copy(alpha = 0.08f)) {
         Text(label, color = color, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
     }
