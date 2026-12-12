@@ -84,6 +84,11 @@ Ambas apps comparten número de versión.
    - Adjunta el APK y el `.zip` con sus SHA-256, y reemplaza la descripción del release por la
      sección correspondiente del changelog.
 
+Si algún paso del release falla, corrige el workflow en una rama `fix/...`, intégrala en `develop` y
+en `main`, y vuelve a ejecutarlo a mano: *Actions → Release → Run workflow*, desde `main`, con el tag
+del release ya publicado (por ejemplo `v0.2.0`). Siempre compila el código del tag y reemplaza los
+archivos adjuntos que ya existían.
+
 Para actualizar FFmpeg, cambia `FFMPEG_VERSION` y `FFMPEG_SHA256` en `release.yml`. El hash está en
 la página del release de [GyanD/codexffmpeg](https://github.com/GyanD/codexffmpeg/releases) (campo
 *sha256* de cada archivo) o se calcula con `sha256sum` tras descargarlo.
