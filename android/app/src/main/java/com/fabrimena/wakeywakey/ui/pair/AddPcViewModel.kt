@@ -107,7 +107,7 @@ class AddPcViewModel(private val container: AppContainer) : ViewModel() {
                 "closed" -> if (relay) {
                     "El relay no está mostrando un PIN. Toca Vincular un celular en el relay."
                 } else {
-                    "La PC no está mostrando un PIN. Elige Agregar celular en la PC."
+                    "La PC no está mostrando un PIN. Elige Vincular un celular en el ícono de la bandeja."
                 }
                 "busy" -> "Otro celular está intentando vincularse. Espera un momento."
                 "not-lan" -> "${device.replaceFirstChar(Char::uppercase)} solo acepta vincular desde su misma red Wi-Fi."
