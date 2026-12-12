@@ -7,6 +7,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+## [0.1.0] - 2026-12-11
+
 ### Agregado
 
 - **PC**: servicio de Windows que arranca con la PC, agente de captura en la sesión visible (incluye la
