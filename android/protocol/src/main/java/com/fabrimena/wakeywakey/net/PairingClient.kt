@@ -5,10 +5,9 @@ import java.io.BufferedOutputStream
 import java.io.DataInputStream
 import java.net.InetSocketAddress
 import java.net.Socket
-import java.util.Base64
 import javax.crypto.AEADBadTagException
 
-/** La PC rechazó la vinculación (PIN incorrecto, expirado, demasiados intentos, etc.). */
+/** La PC o el relay rechazó la vinculación (PIN incorrecto, expirado, demasiados intentos, etc.). */
 class PairingRejectedException(val reason: String, val attemptsLeft: Int) :
     Exception("La PC rechazó la vinculación: $reason")
 
@@ -42,7 +41,7 @@ object PairingClient {
 
             val challengeFrame = readExpecting(input, MessageType.PAIR_CHALLENGE)
             val challenge = ProtocolJson.parse(challengeFrame.payload)
-            val salt = Base64.getDecoder().decode(challenge.getString("salt"))
+            val salt = PairingCrypto.decodeBase64(challenge.getString("salt"))
             val serverB = PairingCrypto.fromBase64(challenge.getString("b"))
 
             val srp = SrpClientSession()
@@ -68,7 +67,7 @@ object PairingClient {
             val identity = ProtocolJson.phoneIdentity(
                 phoneId,
                 phoneName,
-                Base64.getEncoder().encodeToString(certificateDer),
+                PairingCrypto.encodeBase64(certificateDer),
             )
             FrameCodec.write(
                 output,

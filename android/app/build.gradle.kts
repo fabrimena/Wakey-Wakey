@@ -19,8 +19,8 @@ android {
         // decodificación de video en modo de baja latencia.
         minSdk = 30
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = providers.gradleProperty("wakey.versionCode").get().toInt()
+        versionName = providers.gradleProperty("wakey.versionName").get()
     }
 
     signingConfigs {

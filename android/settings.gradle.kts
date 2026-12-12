@@ -23,3 +23,4 @@ dependencyResolutionManagement {
 rootProject.name = "wakey-wakey-android"
 include(":app")
 include(":protocol")
+include(":relay")

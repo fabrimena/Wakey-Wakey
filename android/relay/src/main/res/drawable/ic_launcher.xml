@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ícono para Android 7 (sin íconos adaptables): fondo redondo y el mismo símbolo. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="oval">
+            <solid android:color="@color/icon_background" />
+        </shape>
+    </item>
+    <item android:drawable="@drawable/ic_relay_glyph" />
+</layer-list>

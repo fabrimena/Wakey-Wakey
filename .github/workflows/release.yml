@@ -1,8 +1,8 @@
 name: Release
 
-# Se ejecuta al publicar un release en GitHub con un tag de versión, por ejemplo v0.1.0. Compila el
-# APK firmado y el programa de la PC (con FFmpeg verificado), los adjunta al release junto con sus
-# checksums y reemplaza la descripción por las notas del CHANGELOG.
+# Se ejecuta al publicar un release en GitHub con un tag de versión, por ejemplo v0.3.0. Compila los
+# APKs firmados (la app y el relay) y el programa de la PC (con FFmpeg verificado), los adjunta al
+# release junto con sus checksums y reemplaza la descripción por las notas del CHANGELOG.
 #
 # También se puede ejecutar a mano (Actions → Release → Run workflow) con el tag de un release ya
 # publicado, para volver a generar sus archivos si falló algún paso. El código que se compila es
@@ -43,10 +43,10 @@ jobs:
 
       - name: El tag coincide con la versión de ambas apps
         run: |
-          ANDROID=$(grep -oP 'versionName = "\K[^"]+' android/app/build.gradle.kts)
+          ANDROID=$(grep -oP '^wakey\.versionName=\K.+' android/gradle.properties)
           PC=$(grep -oP '<Version>\K[^<]+' pc/Directory.Build.props)
           if [ "v$ANDROID" != "$TAG" ]; then
-            echo "::error::El tag $TAG no coincide con versionName ($ANDROID) en android/app/build.gradle.kts"
+            echo "::error::El tag $TAG no coincide con wakey.versionName ($ANDROID) en android/gradle.properties"
             exit 1
           fi
           if [ "v$PC" != "$TAG" ]; then
@@ -55,7 +55,7 @@ jobs:
           fi
 
   android:
-    name: APK firmado
+    name: APKs firmados
     needs: versiones
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -83,6 +83,17 @@ jobs:
         with:
           cache-provider: basic
 
+      - name: Instalar Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: android/tailnet/go.mod
+          cache-dependency-path: android/tailnet/go.sum
+
+      # Nodo de Tailscale del relay, solo para las arquitecturas de los celulares.
+      - name: Nodo de Tailscale del relay
+        working-directory: android/tailnet
+        run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" TAILNET_TARGETS=android/arm,android/arm64 ./build-aar.sh
+
       # La llave va cifrada en signing/release.jks.enc (AES-256, PBKDF2). Solo el secreto
       # SIGNING_PASSWORD permite descifrarla, y es también la contraseña del keystore.
       - name: Preparar la llave de firma
@@ -97,21 +108,23 @@ jobs:
             -in ../signing/release.jks.enc -out "$RUNNER_TEMP/release.jks" -pass env:SIGNING_PASSWORD
           echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
 
-      - name: Pruebas unitarias y APK de release
+      - name: Pruebas unitarias y APKs de release
         env:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
           SIGNING_KEY_ALIAS: wakeywakey
         run: ./gradlew --no-daemon testReleaseUnitTest assembleRelease
 
-      - name: Verificar la firma
+      - name: Verificar las firmas
         run: |
           APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
-          "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk | tee firma.txt
-          if grep -q "CN=Android Debug" firma.txt; then
-            echo "::error::El APK quedó firmado con la llave de debug"
-            exit 1
-          fi
+          for apk in app/build/outputs/apk/release/app-release.apk relay/build/outputs/apk/release/relay-release.apk; do
+            "$APKSIGNER" verify --print-certs "$apk" | tee firma.txt
+            if grep -q "CN=Android Debug" firma.txt; then
+              echo "::error::$apk quedó firmado con la llave de debug"
+              exit 1
+            fi
+          done
 
       - name: Notas de la versión
         working-directory: .
@@ -126,15 +139,18 @@ jobs:
           fi
           cat release-notes.md
 
-      - name: Adjuntar el APK al release
+      - name: Adjuntar los APKs al release
         working-directory: .
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          APK="wakey-wakey-${TAG}.apk"
-          cp android/app/build/outputs/apk/release/app-release.apk "$APK"
-          sha256sum "$APK" > "$APK.sha256"
-          gh release upload "$TAG" "$APK" "$APK.sha256" --clobber
+          APP="wakey-wakey-${TAG}.apk"
+          RELAY="wakey-wakey-relay-${TAG}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$APP"
+          cp android/relay/build/outputs/apk/release/relay-release.apk "$RELAY"
+          sha256sum "$APP" > "$APP.sha256"
+          sha256sum "$RELAY" > "$RELAY.sha256"
+          gh release upload "$TAG" "$APP" "$APP.sha256" "$RELAY" "$RELAY.sha256" --clobber
           gh release edit "$TAG" --title "$TAG" --notes-file release-notes.md
 
   pc:

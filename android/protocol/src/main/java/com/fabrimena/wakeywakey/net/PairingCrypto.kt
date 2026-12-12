@@ -10,7 +10,6 @@ import org.bouncycastle.util.BigIntegers
 import java.math.BigInteger
 import java.security.MessageDigest
 import java.security.SecureRandom
-import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
@@ -69,17 +68,29 @@ object PairingCrypto {
         return cipher.doFinal(sealed, NONCE_LENGTH, sealed.size - NONCE_LENGTH)
     }
 
-    fun toBase64(value: BigInteger): String =
-        Base64.getEncoder().encodeToString(BigIntegers.asUnsignedByteArray(value))
+    fun toBase64(value: BigInteger): String = encodeBase64(BigIntegers.asUnsignedByteArray(value))
 
     fun fromBase64(value: String): BigInteger {
         val bytes = try {
-            Base64.getDecoder().decode(value)
-        } catch (e: IllegalArgumentException) {
+            decodeBase64(value)
+        } catch (e: ProtocolException) {
             throw ProtocolException("Entero de SRP no es base64", e)
         }
         if (bytes.isEmpty() || bytes.size > 512) throw ProtocolException("Entero de SRP con longitud inválida")
         return BigInteger(1, bytes)
+    }
+
+    /**
+     * Base64 estándar. Se usa el de BouncyCastle porque java.util.Base64 no existe en Android 7, donde
+     * corre el relay.
+     */
+    fun encodeBase64(bytes: ByteArray): String = org.bouncycastle.util.encoders.Base64.toBase64String(bytes)
+
+    /** @throws ProtocolException si el texto no es base64 válido. */
+    fun decodeBase64(text: String): ByteArray = try {
+        org.bouncycastle.util.encoders.Base64.decode(text)
+    } catch (e: RuntimeException) {
+        throw ProtocolException("Texto base64 inválido", e)
     }
 
     /** Huella SHA-256 de un certificado (DER), en hexadecimal minúscula. */

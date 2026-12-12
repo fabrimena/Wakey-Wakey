@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Símbolo de encendido con dos ondas: el relay retransmite la señal. Dentro de la zona segura de 66 dp. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path
+        android:pathData="M60.5,48.4A12,12 0,1 1,47.5 48.4"
+        android:strokeWidth="4.5"
+        android:strokeColor="#F5C26B"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M54,42L54,56"
+        android:strokeWidth="4.5"
+        android:strokeColor="#ECECEE"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M40,36A22,22 0,0 1,68 36"
+        android:strokeWidth="3.5"
+        android:strokeColor="#A1A1A8"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M33,29A31,31 0,0 1,75 29"
+        android:strokeWidth="3.5"
+        android:strokeColor="#65656D"
+        android:strokeLineCap="round" />
+</vector>
