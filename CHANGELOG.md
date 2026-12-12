@@ -7,6 +7,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+## [0.3.0] - 2026-12-12
+
 ### Agregado
 
 - **Relay** (`android/relay`): app para un celular viejo (Android 7.1 o posterior) que se queda en la
