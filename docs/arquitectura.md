@@ -68,8 +68,12 @@ MVVM con dependencias manuales (`AppContainer`), igual que shopping-list.
 ## Camino del video
 
 1. **Captura**: `ddagrab` (Desktop Duplication) entrega cada fotograma como textura en la GPU.
-2. **Codificación**: `h264_amf` (AMD) o `h264_nvenc` (NVIDIA) toman la textura directamente, sin
-   copiarla a la memoria del sistema. Sin GPU compatible se usa `libx264` con `zerolatency`.
+2. **Codificación**: con AMD, `vpp_amf` convierte la textura a NV12 en la GPU (`h264_amf` no acepta
+   directamente las texturas de `ddagrab`) y `h264_amf` la codifica; con NVIDIA, `h264_nvenc` toma la
+   textura directamente. En ningún caso la imagen pasa por la memoria del sistema. Sin GPU compatible
+   se usa `libx264` con `zerolatency`.
+   - Las pantallas giradas en Windows (por ejemplo, un monitor vertical) llegan sin girar desde
+     Desktop Duplication: se copian a memoria y se giran con `transpose` antes de codificar.
 3. **Salida**: FFmpeg escribe FLV por su salida estándar. Cada etiqueta FLV trae su longitud, así que
    cada fotograma se reenvía apenas llega, sin esperar al siguiente para saber dónde termina.
 4. **Red**: el servicio lo manda por TLS en un solo registro. Si se acumulan más de 3 fotogramas
