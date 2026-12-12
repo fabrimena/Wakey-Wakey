@@ -8,7 +8,7 @@ internal sealed class PinForm : Form
     private readonly TrayApp _app;
     private readonly Label _title = new()
     {
-        Text = "En la app del celular toca \"Agregar PC\" e ingresa este PIN:",
+        Text = "En la app del celular toca \"Agregar equipo\" e ingresa este PIN:",
         AutoSize = false,
         Dock = DockStyle.Top,
         Height = 48,
