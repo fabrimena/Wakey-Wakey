@@ -107,7 +107,7 @@ fun AddPcScreen(onDone: () -> Unit) {
 private fun DiscoveryStep(state: AddPcState, onSelect: (DiscoveredPc) -> Unit) {
     Spacer(Modifier.height(12.dp))
     Text(
-        text = "1. En la PC, abre el ícono de Wakey-Wakey junto al reloj y elige Agregar celular. En un " +
+        text = "1. En la PC, abre el ícono de Wakey-Wakey junto al reloj y elige Vincular un celular. En un " +
             "relay, toca Vincular un celular.\n" +
             "2. Elige el equipo aquí abajo y escribe el PIN que muestra.",
         style = MaterialTheme.typography.bodyLarge,
