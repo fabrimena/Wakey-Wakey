@@ -3,18 +3,28 @@ name: Release
 # Se ejecuta al publicar un release en GitHub con un tag de versión, por ejemplo v0.1.0. Compila el
 # APK firmado y el programa de la PC (con FFmpeg verificado), los adjunta al release junto con sus
 # checksums y reemplaza la descripción por las notas del CHANGELOG.
+#
+# También se puede ejecutar a mano (Actions → Release → Run workflow) con el tag de un release ya
+# publicado, para volver a generar sus archivos si falló algún paso. El código que se compila es
+# siempre el del tag.
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag de un release ya publicado, por ejemplo v0.1.0
+        required: true
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.event.release.tag_name }}
+  group: release-${{ github.event.release.tag_name || inputs.tag }}
   cancel-in-progress: false
 
 env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
   # FFmpeg de https://github.com/GyanD/codexffmpeg (compilación "essentials", GPLv3). El hash se
   # verifica antes de usarlo: si el archivo cambia, el release falla.
   FFMPEG_VERSION: "9.1"
@@ -28,17 +38,19 @@ jobs:
     steps:
       - name: Descargar el código
         uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
 
       - name: El tag coincide con la versión de ambas apps
         run: |
           ANDROID=$(grep -oP 'versionName = "\K[^"]+' android/app/build.gradle.kts)
           PC=$(grep -oP '<Version>\K[^<]+' pc/Directory.Build.props)
-          if [ "v$ANDROID" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::El tag $GITHUB_REF_NAME no coincide con versionName ($ANDROID) en android/app/build.gradle.kts"
+          if [ "v$ANDROID" != "$TAG" ]; then
+            echo "::error::El tag $TAG no coincide con versionName ($ANDROID) en android/app/build.gradle.kts"
             exit 1
           fi
-          if [ "v$PC" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::El tag $GITHUB_REF_NAME no coincide con Version ($PC) en pc/Directory.Build.props"
+          if [ "v$PC" != "$TAG" ]; then
+            echo "::error::El tag $TAG no coincide con Version ($PC) en pc/Directory.Build.props"
             exit 1
           fi
 
@@ -54,6 +66,8 @@ jobs:
     steps:
       - name: Descargar el código
         uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
 
       - name: Validar el Gradle wrapper
         uses: gradle/actions/wrapper-validation@v6
@@ -102,7 +116,7 @@ jobs:
       - name: Notas de la versión
         working-directory: .
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${TAG#v}"
           awk -v version="$VERSION" '
             /^## \[/ { if (found) exit; if (index($0, "[" version "]")) { found = 1; next } }
             found
@@ -117,24 +131,27 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          APK="wakey-wakey-${GITHUB_REF_NAME}.apk"
+          APK="wakey-wakey-${TAG}.apk"
           cp android/app/build/outputs/apk/release/app-release.apk "$APK"
           sha256sum "$APK" > "$APK.sha256"
-          gh release upload "$GITHUB_REF_NAME" "$APK" "$APK.sha256" --clobber
-          gh release edit "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file release-notes.md
+          gh release upload "$TAG" "$APK" "$APK.sha256" --clobber
+          gh release edit "$TAG" --title "$TAG" --notes-file release-notes.md
 
   pc:
     name: Programa de la PC
     needs: versiones
     runs-on: windows-latest
     timeout-minutes: 30
+    # PowerShell: no depende de las herramientas de Unix de Git Bash, que no siempre están en el runner.
     defaults:
       run:
-        shell: bash
+        shell: pwsh
 
     steps:
       - name: Descargar el código
         uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
 
       - name: Instalar .NET
         uses: actions/setup-dotnet@v6
@@ -149,26 +166,40 @@ jobs:
         working-directory: pc
         run: >
           dotnet publish src/WakeyWakey.Host/WakeyWakey.Host.csproj -c Release -r win-x64 --self-contained
-          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o "$RUNNER_TEMP/Wakey-Wakey"
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none
+          -o "$env:RUNNER_TEMP/Wakey-Wakey"
 
       - name: Descargar y verificar FFmpeg
         run: |
-          T=$(cygpath -u "$RUNNER_TEMP")
-          ZIP="$T/ffmpeg.zip"
-          curl -sSfL -o "$ZIP"             "https://github.com/GyanD/codexffmpeg/releases/download/$FFMPEG_VERSION/ffmpeg-$FFMPEG_VERSION-essentials_build.zip"
-          echo "$FFMPEG_SHA256  $ZIP" | sha256sum -c -
-          mkdir -p "$T/ffmpeg-src" "$T/Wakey-Wakey/ffmpeg"
-          unzip -q "$ZIP" -d "$T/ffmpeg-src"
-          SRC=$(ls -d "$T"/ffmpeg-src/*/ | head -1)
-          cp "${SRC}bin/ffmpeg.exe" "${SRC}LICENSE" "$T/Wakey-Wakey/ffmpeg/"
-          cp "${SRC}README.txt" "$T/Wakey-Wakey/ffmpeg/README-ffmpeg.txt"
-          cp pc/THIRD-PARTY-NOTICES.md LICENSE "$T/Wakey-Wakey/"
+          $ProgressPreference = "SilentlyContinue"
+          $zip = Join-Path $env:RUNNER_TEMP "ffmpeg.zip"
+          $url = "https://github.com/GyanD/codexffmpeg/releases/download/$env:FFMPEG_VERSION/ffmpeg-$env:FFMPEG_VERSION-essentials_build.zip"
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne $env:FFMPEG_SHA256) {
+            Write-Output "::error::SHA-256 de FFmpeg inesperado: $hash"
+            exit 1
+          }
+          $src = Join-Path $env:RUNNER_TEMP "ffmpeg-src"
+          Expand-Archive -Path $zip -DestinationPath $src
+          $root = (Get-ChildItem $src -Directory | Select-Object -First 1).FullName
+          $out = Join-Path $env:RUNNER_TEMP "Wakey-Wakey"
+          $dest = New-Item -ItemType Directory -Force -Path (Join-Path $out "ffmpeg")
+          Copy-Item (Join-Path $root "bin/ffmpeg.exe"), (Join-Path $root "LICENSE") -Destination $dest
+          Copy-Item (Join-Path $root "README.txt") -Destination (Join-Path $dest "README-ffmpeg.txt")
+          Copy-Item pc/THIRD-PARTY-NOTICES.md, LICENSE -Destination $out
+          Get-ChildItem -Recurse $out | Select-Object FullName, Length | Format-Table -AutoSize
 
       - name: Adjuntar el programa al release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ZIP="wakey-wakey-pc-${GITHUB_REF_NAME}-win-x64.zip"
-          (cd "$(cygpath -u "$RUNNER_TEMP")" && 7z a -tzip -bd "$(cygpath -u "$GITHUB_WORKSPACE")/$ZIP" Wakey-Wakey > /dev/null)
-          sha256sum "$ZIP" > "$ZIP.sha256"
-          gh release upload "$GITHUB_REF_NAME" "$ZIP" "$ZIP.sha256" --clobber
+          $zip = "wakey-wakey-pc-$env:TAG-win-x64.zip"
+          $source = Join-Path $env:RUNNER_TEMP "Wakey-Wakey"
+          # La carpeta Wakey-Wakey queda como raíz del .zip.
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [System.IO.Compression.ZipFile]::CreateFromDirectory($source, (Join-Path $PWD $zip), "Optimal", $true)
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -Path "$zip.sha256" -Value "$hash  $zip" -Encoding ascii
+          gh release upload $env:TAG $zip "$zip.sha256" --clobber
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
