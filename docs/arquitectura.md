@@ -63,7 +63,11 @@ MVVM con dependencias manuales (`AppContainer`), igual que shopping-list.
 | `video` | Decodificador MediaCodec ligado a la `Surface` |
 | `domain` | Gestos del touchpad y mapeo de teclas (lógica pura, con pruebas) |
 | `data` | Room: PCs vinculadas (nombre, direcciones, MAC, huella del certificado) |
-| `ui` | Pantallas en Compose: bloqueo, inicio, agregar PC, sesión |
+| `ui` | Pantallas en Compose: bloqueo, inicio, agregar equipo, sesión |
+
+El protocolo (mensajes, SRP, cliente de vinculación) está en el módulo `android/protocol`, que
+comparten la app y el relay. `domain/WakePlanner` decide si el paquete mágico sale directo o por un
+relay, y `net/RelayWaker` se lo pide al relay.
 
 ## Camino del video
 
@@ -92,6 +96,32 @@ MVVM con dependencias manuales (`AppContainer`), igual que shopping-list.
 | Movimientos acumulados en el celular | Si la red se atrasa, varios movimientos viajan como uno solo |
 | Cursor como mensaje aparte (5 bytes) | Se puede mostrar antes de que llegue el siguiente fotograma |
 | Primero red local, luego Tailscale (150 ms después) | En casa nunca se pasa por Tailscale |
+
+## Relay
+
+```
+Wakey Relay (Android 7.1+)
+┌─────────────────────────────────────────────────────────┐
+│ RelayService (servicio en primer plano, wake lock y     │
+│ bloqueo de Wi-Fi)                                       │
+│  · DiscoveryResponder   UDP 47800 (red local)           │
+│  · PairingServer        TCP 47801 (red local, con PIN)  │
+│  · ControlServer        TCP 47802 (TLS 1.3, Conscrypt)  │
+│  · WakeSender           paquete mágico a la red local   │
+│                                                         │
+│ Nodo de Tailscale (tsnet, Go)                           │
+│  · tailnet:47802 ──► 127.0.0.1:47802 (ControlServer)    │
+└─────────────────────────────────────────────────────────┘
+```
+
+- Es una app aparte (`android/relay`) para celulares viejos: `minSdk` 25. Android 7 no trae TLS 1.3, así
+  que el relay incluye Conscrypt (BoringSSL).
+- La app de Tailscale ya no funciona en Android 7, así que el relay trae su propio nodo de Tailscale
+  ([tsnet](https://tailscale.com/kb/1244/tsnet)) compilado con gomobile desde `android/tailnet`. Vive
+  dentro del proceso, sin VPN del sistema, y en la tailnet solo abre el puerto 47802, que reenvía al
+  `ControlServer` por `127.0.0.1`.
+- Su identidad (certificado EC P-256 propio) está cifrada con una llave AES-GCM del Android Keystore.
+- Un `BootReceiver` lo vuelve a encender después de reiniciar el celular, si estaba encendido.
 
 ## Conexión desde el celular
 

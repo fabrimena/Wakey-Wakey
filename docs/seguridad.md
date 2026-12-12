@@ -70,8 +70,34 @@ autenticación. Recomendaciones:
 - Con [ACLs de Tailscale](https://tailscale.com/kb/1018/acls) puedes limitar el puerto 47802 de la PC
   al celular.
 
-Wake-on-LAN no atraviesa internet: con la PC apagada y el celular fuera de casa hace falta otro equipo
-encendido en la casa que reenvíe el paquete mágico (previsto para la v0.3).
+Wake-on-LAN no atraviesa internet: con la PC apagada y el celular fuera de casa, el paquete mágico lo
+envía un relay que se queda en la casa (ver la sección siguiente).
+
+## Relay
+
+El relay es un celular viejo que se queda en la casa y envía el paquete mágico cuando se lo pide un
+celular vinculado. Usa las mismas defensas que la PC:
+
+| Amenaza | Defensa |
+|:---|:---|
+| Alguien en la misma red quiere usar el relay | Necesita el PIN que solo se ve en la pantalla del relay (SRP-6a, 6 dígitos, 2 minutos, 5 intentos) y vincularse desde la misma subred. |
+| Alguien desde Tailscale o internet | En la tailnet solo está abierto el puerto 47802, con TLS 1.3 y autenticación mutua: solo entran los certificados de celulares vinculados. El router no abre ningún puerto. |
+| Alguien se hace pasar por el relay | La app fija la huella del certificado del relay al vincularse, igual que con la PC. |
+| Un celular vinculado lo usa para molestar | Solo puede enviar paquetes mágicos, con límite: la misma MAC una vez cada 2 s y 30 por minuto en total. |
+| Alguien toma el relay | Ve qué celulares están vinculados y puede encender las PCs de la casa, nada más: el relay no guarda llaves de las PCs ni puede controlarlas. Su identidad está cifrada con una llave del Android Keystore. |
+
+Detalles:
+
+- El nodo de Tailscale vive dentro de la app (tsnet) y reenvía el puerto 47802 a `127.0.0.1`. Por eso
+  el servidor de control del relay acepta conexiones locales además de la red local. Cualquier app del
+  mismo celular podría abrir esa conexión, pero sin un certificado vinculado el handshake TLS falla.
+- El nodo se compila sin el envío de registros a Tailscale (`ts_omit_logtail`) y sin SSH, Taildrop ni
+  nodo de salida.
+- La sesión de Tailscale del relay (su llave de nodo) está en el almacenamiento privado de la app, que
+  no participa en el respaldo de Android. Si se pierde el relay, bórralo en la consola de Tailscale y
+  desvincúlalo en la app.
+- Para limitar aún más, usa [ACLs de Tailscale](https://tailscale.com/kb/1018/acls) para que solo tu
+  celular llegue al puerto 47802 de `wakey-relay`.
 
 ## Límites conocidos
 

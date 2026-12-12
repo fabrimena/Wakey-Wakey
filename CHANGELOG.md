@@ -7,6 +7,30 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Sin publicar]
 
+### Agregado
+
+- **Relay** (`android/relay`): app para un celular viejo (Android 7.1 o posterior) que se queda en la
+  casa y envía el paquete mágico cuando el celular está fuera. Trae su propio nodo de Tailscale (tsnet),
+  porque la app de Tailscale ya no funciona en Android 7, y TLS 1.3 con Conscrypt. Se vincula con PIN
+  desde la misma red, igual que la PC.
+- **Celular**: los relays aparecen en su propia sección. Fuera de la red de la PC, **Encender** le pide
+  la señal a un relay de la casa por Tailscale y muestra si se envió.
+- Guía para preparar el relay: [docs/instalacion-relay.md](docs/instalacion-relay.md).
+- El release incluye `wakey-wakey-relay-vX.Y.Z.apk`.
+
+### Cambiado
+
+- El botón para vincular se llama **Agregar equipo** (sirve para PCs y relays).
+- El protocolo pasó a un módulo compartido (`android/protocol`) y la versión de Android se define en
+  `android/gradle.properties`.
+- La guía de la PC explica la opción "Resume By PCI-E Device" de la BIOS y cómo comprobar que la
+  tarjeta de red sigue alimentada con la PC apagada.
+
+### Corregido
+
+- **Celular**: con el celular en otra red, **Encender** ya no dice que envió la señal: explica que no
+  va a llegar y sugiere el relay.
+
 ## [0.1.0] - 2026-12-11
 
 ### Agregado

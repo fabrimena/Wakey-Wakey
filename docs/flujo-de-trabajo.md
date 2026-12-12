@@ -50,26 +50,36 @@ la sesión, `q` salir.
 
 ### Android (JDK 17, Android SDK 35)
 
+El relay necesita antes su nodo de Tailscale, que se compila con Go y gomobile (requiere Go, la versión
+de `android/tailnet/go.mod`, y el NDK de Android). Ver [android/tailnet/README.md](../android/tailnet/README.md).
+
 ```bash
-cd android
+cd android/tailnet
+ANDROID_NDK_HOME="$ANDROID_HOME/ndk/<versión>" ./build-aar.sh   # genera relay/libs/tailnet.aar
+
+cd ..
 ./gradlew lintDebug testDebugUnitTest assembleDebug
 ```
+
+Sin el `.aar` solo compila la app principal: `./gradlew :app:assembleDebug`.
 
 ## Integración continua
 
 `.github/workflows/ci.yml` corre en cada push o pull request a `main` y `develop`, con dos trabajos:
 
-- **Android** (Ubuntu): valida el Gradle wrapper, `lintDebug`, `testDebugUnitTest` y `assembleDebug`.
-  Sube el APK de debug y los reportes como artefactos (14 días).
+- **Android** (Ubuntu): valida el Gradle wrapper, compila el nodo de Tailscale del relay con Go y
+  gomobile, y corre `lintDebug`, `testDebugUnitTest` y `assembleDebug` para la app, el relay y el
+  protocolo. Sube los APKs de debug y los reportes como artefactos (14 días).
 - **PC** (Windows): `dotnet build`, `dotnet test` y `dotnet publish` (win-x64, autocontenido, un solo
   archivo). Sube el programa (sin FFmpeg) como artefacto.
 
 ## Publicar una versión
 
-Ambas apps comparten número de versión.
+Todas las apps comparten número de versión.
 
 1. Desde `develop`, crea la rama `release/<versión>`. Ahí sube:
-   - `versionCode` (+1) y `versionName` en `android/app/build.gradle.kts`.
+   - `wakey.versionCode` (+1) y `wakey.versionName` en `android/gradle.properties` (los usan la app y
+     el relay).
    - `<Version>` en `pc/Directory.Build.props`.
    - Mueve lo de *Sin publicar* a una sección nueva en `CHANGELOG.md`.
 2. Integra la rama en `develop` y espera la CI en verde.
@@ -78,10 +88,11 @@ Ambas apps comparten número de versión.
    `main` (*Releases → Draft a new release*).
 5. `.github/workflows/release.yml` se ejecuta al publicarse el release:
    - Verifica que el tag coincida con las dos versiones.
-   - **Android**: pruebas, APK firmado, verificación de que no quedó firmado con la llave de debug.
+   - **Android**: pruebas, nodo de Tailscale del relay, APKs firmados de la app y del relay, y
+     verificación de que ninguno quedó firmado con la llave de debug.
    - **PC**: pruebas, publicación, descarga de FFmpeg verificada con SHA-256, `.zip` con el programa,
      FFmpeg y sus licencias.
-   - Adjunta el APK y el `.zip` con sus SHA-256, y reemplaza la descripción del release por la
+   - Adjunta los dos APKs y el `.zip` con sus SHA-256, y reemplaza la descripción del release por la
      sección correspondiente del changelog.
 
 Si algún paso del release falla, corrige el workflow en una rama `fix/...`, intégrala en `develop` y

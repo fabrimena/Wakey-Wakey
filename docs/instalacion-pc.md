@@ -25,10 +25,16 @@ encender y en modo avanzado (F7):
 | Opción | Valor | Dónde (MSI) |
 |:---|:---|:---|
 | ErP Ready | **Disabled** | Settings → Advanced → Power Management Setup |
-| Resume By PCI-E Device (o "Wake Up Event Setup → PCIE/LAN") | **Enabled** | Settings → Advanced → Wake Up Event Setup |
+| Wake Up Event By | **BIOS** | Settings → Advanced → Wake Up Event Setup |
+| Resume By PCI-E Device (o "PCIE/LAN") | **Enabled** | Settings → Advanced → Wake Up Event Setup |
 
 ErP apaga por completo la alimentación de la tarjeta de red al apagar la PC; con ErP activado
-Wake-on-LAN no funciona.
+Wake-on-LAN no funciona. La tarjeta de red integrada de la placa está conectada por PCI Express, así
+que "Resume By PCI-E Device" es la opción que permite que la despierte; con "Disabled" la PC ignora el
+paquete mágico aunque todo lo demás esté bien. Guarda con **F10**.
+
+Para comprobarlo: con la PC apagada, las luces del puerto de red deben seguir encendidas. Si se apagan,
+la tarjeta no está recibiendo energía (ErP o la opción de PCI-E).
 
 ## 3. Windows
 
@@ -69,14 +75,13 @@ y asigna una IP fija a la MAC de la PC.
    la PC le pasa su dirección de Tailscale y la app la usa cuando está fuera.
 
 Encender la PC desde fuera de casa necesita un equipo encendido en la red de la casa que reenvíe el
-paquete mágico (otra PC con Wakey-Wakey, una Raspberry Pi o un celular viejo). Está previsto para la
-v0.3.
+paquete mágico: un celular viejo con Wakey Relay. Ver [instalacion-relay.md](instalacion-relay.md).
 
 ## 5. Vincular el celular
 
 1. Clic derecho en el ícono de Wakey-Wakey en la bandeja → **Vincular un celular**. Aparece un PIN de
    6 dígitos válido por 2 minutos.
-2. En el celular, conectado al mismo Wi-Fi: **Agregar PC** → elige la PC → escribe el PIN.
+2. En el celular, conectado al mismo Wi-Fi: **Agregar equipo** → elige la PC → escribe el PIN.
 
 Para ver o quitar celulares: doble clic en el ícono → **Celulares vinculados** → **Desvincular**.
 
@@ -85,9 +90,10 @@ Para ver o quitar celulares: doble clic en el ícono → **Celulares vinculados*
 | Problema | Qué revisar |
 |:---|:---|
 | El celular no encuentra la PC | Mismo Wi-Fi que la PC; el servicio Wakey-Wakey corriendo (`services.msc`); que el router no tenga "aislamiento de clientes" o "AP isolation" activado en el Wi-Fi. |
-| La PC no enciende | ErP en la BIOS, inicio rápido, opciones de la tarjeta de red. Prueba primero con la PC suspendida y luego apagada. Algunos routers bloquean la difusión entre Wi-Fi y cable. |
+| La PC no enciende | ErP y "Resume By PCI-E Device" en la BIOS, inicio rápido, opciones de la tarjeta de red. Prueba primero con la PC suspendida y luego apagada. Algunos routers bloquean la difusión entre Wi-Fi y cable. |
 | Pantalla negra en el celular | Revisa `C:\ProgramData\WakeyWakey\logs`. Si dice que falta un codificador por hardware, actualiza el controlador de video. |
 | Se ve con retraso | Usa Wi-Fi de 5 GHz en el celular; baja la calidad desde el menú de la sesión. |
 | Fuera de casa no conecta | Tailscale activo en ambos y la PC con "Run unattended"; la dirección de Tailscale se actualiza al conectarse una vez en casa. |
+| Fuera de casa no enciende | Hace falta un relay: [instalacion-relay.md](instalacion-relay.md). |
 
 Los registros están en `C:\ProgramData\WakeyWakey\logs` (se necesita ser administrador para abrirlos).
