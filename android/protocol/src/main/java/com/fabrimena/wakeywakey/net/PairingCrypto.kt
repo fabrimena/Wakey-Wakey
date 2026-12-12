@@ -1,6 +1,8 @@
 package com.fabrimena.wakeywakey.net
 
 import org.bouncycastle.crypto.agreement.srp.SRP6Client
+import org.bouncycastle.crypto.agreement.srp.SRP6Server
+import org.bouncycastle.crypto.agreement.srp.SRP6VerifierGenerator
 import org.bouncycastle.crypto.agreement.srp.SRP6StandardGroups
 import org.bouncycastle.crypto.digests.SHA256Digest
 import org.bouncycastle.crypto.params.SRP6GroupParameters
@@ -8,7 +10,6 @@ import org.bouncycastle.util.BigIntegers
 import java.math.BigInteger
 import java.security.MessageDigest
 import java.security.SecureRandom
-import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
@@ -24,6 +25,7 @@ object PairingCrypto {
     const val LABEL_CLIENT_TO_SERVER = "wakey/pair/c2s"
     const val LABEL_SERVER_TO_CLIENT = "wakey/pair/s2c"
     const val KEY_LENGTH = 32
+    const val SALT_LENGTH = 16
     private const val NONCE_LENGTH = 12
     private const val TAG_BITS = 128
 
@@ -66,17 +68,29 @@ object PairingCrypto {
         return cipher.doFinal(sealed, NONCE_LENGTH, sealed.size - NONCE_LENGTH)
     }
 
-    fun toBase64(value: BigInteger): String =
-        Base64.getEncoder().encodeToString(BigIntegers.asUnsignedByteArray(value))
+    fun toBase64(value: BigInteger): String = encodeBase64(BigIntegers.asUnsignedByteArray(value))
 
     fun fromBase64(value: String): BigInteger {
         val bytes = try {
-            Base64.getDecoder().decode(value)
-        } catch (e: IllegalArgumentException) {
+            decodeBase64(value)
+        } catch (e: ProtocolException) {
             throw ProtocolException("Entero de SRP no es base64", e)
         }
         if (bytes.isEmpty() || bytes.size > 512) throw ProtocolException("Entero de SRP con longitud inválida")
         return BigInteger(1, bytes)
+    }
+
+    /**
+     * Base64 estándar. Se usa el de BouncyCastle porque java.util.Base64 no existe en Android 7, donde
+     * corre el relay.
+     */
+    fun encodeBase64(bytes: ByteArray): String = org.bouncycastle.util.encoders.Base64.toBase64String(bytes)
+
+    /** @throws ProtocolException si el texto no es base64 válido. */
+    fun decodeBase64(text: String): ByteArray = try {
+        org.bouncycastle.util.encoders.Base64.decode(text)
+    } catch (e: RuntimeException) {
+        throw ProtocolException("Texto base64 inválido", e)
     }
 
     /** Huella SHA-256 de un certificado (DER), en hexadecimal minúscula. */
@@ -99,6 +113,40 @@ class SrpClientSession(random: SecureRandom = SecureRandom()) {
     fun confirm(serverM2: BigInteger): ByteArray? = try {
         if (client.verifyServerEvidenceMessage(serverM2)) {
             PairingCrypto.sessionKeyBytes(client.calculateSessionKey())
+        } else {
+            null
+        }
+    } catch (e: org.bouncycastle.crypto.CryptoException) {
+        null
+    }
+}
+
+/**
+ * Lado del servidor de SRP-6a (el relay; la PC hace lo mismo en PairingCrypto.cs). Con el PIN genera
+ * una sal y un verificador nuevos en cada intento, de modo que una prueba solo sirve para una conexión.
+ */
+class SrpServerSession(pin: String, random: SecureRandom = SecureRandom()) {
+    val salt: ByteArray = ByteArray(PairingCrypto.SALT_LENGTH).also(random::nextBytes)
+    private val server = SRP6Server()
+    val b: BigInteger
+
+    init {
+        val verifier = SRP6VerifierGenerator().run {
+            init(PairingCrypto.group, SHA256Digest())
+            generateVerifier(salt, PairingCrypto.SRP_IDENTITY, PairingCrypto.pinBytes(pin))
+        }
+        server.init(PairingCrypto.group, verifier, SHA256Digest(), random)
+        b = server.generateServerCredentials()
+    }
+
+    /** Resultado de una prueba correcta: M2 para el celular y la clave de sesión. */
+    class Verified(val m2: BigInteger, val sessionKey: ByteArray)
+
+    /** Verifica A y M1 del celular. Devuelve null si el PIN no coincide o los valores son inválidos. */
+    fun verify(clientA: BigInteger, clientM1: BigInteger): Verified? = try {
+        server.calculateSecret(clientA)
+        if (server.verifyClientEvidenceMessage(clientM1)) {
+            Verified(server.calculateServerEvidenceMessage(), PairingCrypto.sessionKeyBytes(server.calculateSessionKey()))
         } else {
             null
         }

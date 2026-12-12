@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fabrimena.wakeywakey.net.DiscoveredPc
+import com.fabrimena.wakeywakey.net.PeerKind
 import com.fabrimena.wakeywakey.ui.appViewModel
 import com.fabrimena.wakeywakey.ui.components.MessageDialog
 import com.fabrimena.wakeywakey.ui.theme.Accent
@@ -67,7 +68,7 @@ fun AddPcScreen(onDone: () -> Unit) {
             IconButton(onClick = { if (state.selected != null) viewModel.select(null) else onDone() }) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Atrás")
             }
-            Text("Agregar PC", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            Text("Agregar equipo", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             if (state.selected == null) {
                 IconButton(onClick = viewModel::search, enabled = !state.searching) {
                     Icon(Icons.Filled.Refresh, contentDescription = "Buscar de nuevo")
@@ -84,12 +85,21 @@ fun AddPcScreen(onDone: () -> Unit) {
     }
 
     state.pairedName?.let { name ->
-        MessageDialog(
-            title = "PC vinculada",
-            message = "$name quedó vinculada. Desde ahora puedes encenderla y controlarla, también " +
-                "desde otras redes si ambos equipos tienen Tailscale.",
-            onDismiss = onDone,
-        )
+        if (state.pairedRelay) {
+            MessageDialog(
+                title = "Relay vinculado",
+                message = "$name quedó vinculado. Cuando estés fuera de casa, Encender le pedirá a este relay " +
+                    "que despierte la PC. Para eso este celular necesita Tailscale encendido.",
+                onDismiss = onDone,
+            )
+        } else {
+            MessageDialog(
+                title = "PC vinculada",
+                message = "$name quedó vinculada. Desde ahora puedes encenderla y controlarla, también " +
+                    "desde otras redes si ambos equipos tienen Tailscale.",
+                onDismiss = onDone,
+            )
+        }
     }
 }
 
@@ -97,8 +107,9 @@ fun AddPcScreen(onDone: () -> Unit) {
 private fun DiscoveryStep(state: AddPcState, onSelect: (DiscoveredPc) -> Unit) {
     Spacer(Modifier.height(12.dp))
     Text(
-        text = "1. En la PC, abre el ícono de Wakey-Wakey junto al reloj y elige Agregar celular.\n" +
-            "2. Elige la PC aquí abajo y escribe el PIN que muestra.",
+        text = "1. En la PC, abre el ícono de Wakey-Wakey junto al reloj y elige Vincular un celular. En un " +
+            "relay, toca Vincular un celular.\n" +
+            "2. Elige el equipo aquí abajo y escribe el PIN que muestra.",
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -106,16 +117,16 @@ private fun DiscoveryStep(state: AddPcState, onSelect: (DiscoveredPc) -> Unit) {
 
     when {
         !state.onLocalNetwork -> Notice(
-            "Conecta el celular al mismo Wi-Fi que la PC. Por seguridad, vincular solo se permite en la misma red.",
+            "Conecta el celular al mismo Wi-Fi que el equipo. Por seguridad, vincular solo se permite en la misma red.",
         )
         state.searching && state.found.isEmpty() -> Row(verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
             Spacer(Modifier.size(12.dp))
-            Text("Buscando PCs en la red…")
+            Text("Buscando equipos en la red…")
         }
         state.found.isEmpty() -> Notice(
-            "No se encontró ninguna PC. Revisa que Wakey-Wakey esté instalada en la PC y que ambos equipos " +
-                "estén en la misma red, y vuelve a buscar.",
+            "No se encontró ningún equipo. Revisa que Wakey-Wakey esté instalada en la PC (o el relay " +
+                "encendido) y que ambos estén en la misma red, y vuelve a buscar.",
         )
         else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             state.found.forEach { pc ->
@@ -129,8 +140,9 @@ private fun DiscoveryStep(state: AddPcState, onSelect: (DiscoveredPc) -> Unit) {
                     Column(Modifier.padding(18.dp)) {
                         Text(pc.name, style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(4.dp))
+                        val kind = if (pc.kind == PeerKind.RELAY) "Relay · " else ""
                         Text(
-                            text = if (pc.pairing) "Mostrando PIN · ${pc.address}" else "Sin PIN activo · ${pc.address}",
+                            text = kind + if (pc.pairing) "Mostrando PIN · ${pc.address}" else "Sin PIN activo · ${pc.address}",
                             color = if (pc.pairing) Accent else MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodyMedium,
                         )
@@ -151,7 +163,7 @@ private fun PinStep(pc: DiscoveredPc, state: AddPcState, onPair: (String) -> Uni
     Text(pc.name, style = MaterialTheme.typography.titleMedium)
     Spacer(Modifier.height(6.dp))
     Text(
-        "Escribe el PIN de 6 dígitos que aparece en la PC.",
+        if (pc.kind == PeerKind.RELAY) "Escribe el PIN de 6 dígitos que aparece en el relay." else "Escribe el PIN de 6 dígitos que aparece en la PC.",
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Spacer(Modifier.height(20.dp))

@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   android:
-    name: Android - lint, pruebas y APK de debug
+    name: Android - lint, pruebas y APKs de debug
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -42,20 +42,38 @@ jobs:
           # Caché de código abierto (MIT); evita el componente propietario de la caché "enhanced".
           cache-provider: basic
 
+      - name: Instalar Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: android/tailnet/go.mod
+          cache-dependency-path: android/tailnet/go.sum
+
+      # El relay incluye un nodo de Tailscale escrito en Go (android/tailnet), compilado con gomobile.
+      - name: Nodo de Tailscale del relay
+        working-directory: android/tailnet
+        run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" ./build-aar.sh
+
       - name: Lint
         run: ./gradlew --no-daemon lintDebug
 
       - name: Pruebas unitarias
         run: ./gradlew --no-daemon testDebugUnitTest
 
-      - name: Compilar APK de debug
+      - name: Compilar APKs de debug
         run: ./gradlew --no-daemon assembleDebug
 
-      - name: Subir APK de debug
+      - name: Subir APK de debug de la app
         uses: actions/upload-artifact@v7
         with:
           name: app-debug
           path: android/app/build/outputs/apk/debug/*.apk
+          retention-days: 14
+
+      - name: Subir APK de debug del relay
+        uses: actions/upload-artifact@v7
+        with:
+          name: relay-debug
+          path: android/relay/build/outputs/apk/debug/*.apk
           retention-days: 14
 
       - name: Subir reportes
@@ -64,8 +82,8 @@ jobs:
         with:
           name: reportes-android
           path: |
-            android/app/build/reports/
-            android/app/build/test-results/
+            android/*/build/reports/
+            android/*/build/test-results/
           retention-days: 14
           if-no-files-found: ignore
 

@@ -6,6 +6,7 @@ import com.fabrimena.wakeywakey.AppContainer
 import com.fabrimena.wakeywakey.net.DiscoveredPc
 import com.fabrimena.wakeywakey.net.PairingClient
 import com.fabrimena.wakeywakey.net.PairingRejectedException
+import com.fabrimena.wakeywakey.net.PeerKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,11 +24,12 @@ data class AddPcState(
     val pairing: Boolean = false,
     val error: String? = null,
     val pairedName: String? = null,
+    val pairedRelay: Boolean = false,
 )
 
 /**
- * Vincular una PC nueva. Solo funciona en la misma red: la PC se descubre por difusión y solo acepta
- * la vinculación desde su subred local, mientras muestra el PIN.
+ * Vincular una PC o un relay nuevo. Solo funciona en la misma red: el equipo se descubre por difusión
+ * y solo acepta la vinculación desde su subred local, mientras muestra el PIN.
  */
 class AddPcViewModel(private val container: AppContainer) : ViewModel() {
 
@@ -85,25 +87,34 @@ class AddPcViewModel(private val container: AppContainer) : ViewModel() {
                     )
                 }
                 container.pcRepository.savePaired(identity, alias)
-                _state.update { it.copy(pairing = false, pairedName = identity.pcName) }
+                _state.update {
+                    it.copy(pairing = false, pairedName = identity.pcName, pairedRelay = identity.kind == PeerKind.RELAY)
+                }
             } catch (e: Exception) {
                 keys.delete(alias)
-                _state.update { it.copy(pairing = false, error = describe(e)) }
+                _state.update { it.copy(pairing = false, error = describe(e, relay = pc.kind == PeerKind.RELAY)) }
             }
         }
     }
 
-    private fun describe(error: Exception): String = when (error) {
-        is PairingRejectedException -> when (error.reason) {
-            "pin" -> "PIN incorrecto. Te quedan ${error.attemptsLeft} intentos."
-            "locked" -> "Demasiados intentos. Genera un PIN nuevo en la PC."
-            "expired" -> "El PIN expiró. Genera uno nuevo en la PC."
-            "closed" -> "La PC no está mostrando un PIN. Elige Agregar celular en la PC."
-            "busy" -> "Otro celular está intentando vincularse. Espera un momento."
-            "not-lan" -> "La PC solo acepta vincular desde su misma red Wi-Fi."
-            else -> "La PC rechazó la vinculación."
+    private fun describe(error: Exception, relay: Boolean): String {
+        val device = if (relay) "el relay" else "la PC"
+        return when (error) {
+            is PairingRejectedException -> when (error.reason) {
+                "pin" -> "PIN incorrecto. Te quedan ${error.attemptsLeft} intentos."
+                "locked" -> "Demasiados intentos. Genera un PIN nuevo en $device."
+                "expired" -> "El PIN expiró. Genera uno nuevo en $device."
+                "closed" -> if (relay) {
+                    "El relay no está mostrando un PIN. Toca Vincular un celular en el relay."
+                } else {
+                    "La PC no está mostrando un PIN. Elige Vincular un celular en el ícono de la bandeja."
+                }
+                "busy" -> "Otro celular está intentando vincularse. Espera un momento."
+                "not-lan" -> "${device.replaceFirstChar(Char::uppercase)} solo acepta vincular desde su misma red Wi-Fi."
+                else -> "${device.replaceFirstChar(Char::uppercase)} rechazó la vinculación."
+            }
+            is IOException -> "No se pudo conectar con $device. Revisa que sigan en la misma red."
+            else -> error.message ?: "No se pudo vincular."
         }
-        is IOException -> "No se pudo conectar con la PC. Revisa que sigan en la misma red."
-        else -> error.message ?: "No se pudo vincular."
     }
 }

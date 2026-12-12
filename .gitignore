@@ -20,6 +20,10 @@ obj/
 TestResults/
 artifacts/
 
+# Nodo de Tailscale del relay y licencias de Go (los genera android/tailnet/build-aar.sh)
+android/relay/libs/
+android/relay/src/main/assets/licencias-go.txt
+
 # FFmpeg descargado para compilar o probar (no se versiona)
 pc/tools/ffmpeg/
 
