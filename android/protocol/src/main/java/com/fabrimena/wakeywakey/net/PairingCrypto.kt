@@ -1,6 +1,8 @@
 package com.fabrimena.wakeywakey.net
 
 import org.bouncycastle.crypto.agreement.srp.SRP6Client
+import org.bouncycastle.crypto.agreement.srp.SRP6Server
+import org.bouncycastle.crypto.agreement.srp.SRP6VerifierGenerator
 import org.bouncycastle.crypto.agreement.srp.SRP6StandardGroups
 import org.bouncycastle.crypto.digests.SHA256Digest
 import org.bouncycastle.crypto.params.SRP6GroupParameters
@@ -24,6 +26,7 @@ object PairingCrypto {
     const val LABEL_CLIENT_TO_SERVER = "wakey/pair/c2s"
     const val LABEL_SERVER_TO_CLIENT = "wakey/pair/s2c"
     const val KEY_LENGTH = 32
+    const val SALT_LENGTH = 16
     private const val NONCE_LENGTH = 12
     private const val TAG_BITS = 128
 
@@ -99,6 +102,40 @@ class SrpClientSession(random: SecureRandom = SecureRandom()) {
     fun confirm(serverM2: BigInteger): ByteArray? = try {
         if (client.verifyServerEvidenceMessage(serverM2)) {
             PairingCrypto.sessionKeyBytes(client.calculateSessionKey())
+        } else {
+            null
+        }
+    } catch (e: org.bouncycastle.crypto.CryptoException) {
+        null
+    }
+}
+
+/**
+ * Lado del servidor de SRP-6a (el relay; la PC hace lo mismo en PairingCrypto.cs). Con el PIN genera
+ * una sal y un verificador nuevos en cada intento, de modo que una prueba solo sirve para una conexión.
+ */
+class SrpServerSession(pin: String, random: SecureRandom = SecureRandom()) {
+    val salt: ByteArray = ByteArray(PairingCrypto.SALT_LENGTH).also(random::nextBytes)
+    private val server = SRP6Server()
+    val b: BigInteger
+
+    init {
+        val verifier = SRP6VerifierGenerator().run {
+            init(PairingCrypto.group, SHA256Digest())
+            generateVerifier(salt, PairingCrypto.SRP_IDENTITY, PairingCrypto.pinBytes(pin))
+        }
+        server.init(PairingCrypto.group, verifier, SHA256Digest(), random)
+        b = server.generateServerCredentials()
+    }
+
+    /** Resultado de una prueba correcta: M2 para el celular y la clave de sesión. */
+    class Verified(val m2: BigInteger, val sessionKey: ByteArray)
+
+    /** Verifica A y M1 del celular. Devuelve null si el PIN no coincide o los valores son inválidos. */
+    fun verify(clientA: BigInteger, clientM1: BigInteger): Verified? = try {
+        server.calculateSecret(clientA)
+        if (server.verifyClientEvidenceMessage(clientM1)) {
+            Verified(server.calculateServerEvidenceMessage(), PairingCrypto.sessionKeyBytes(server.calculateSessionKey()))
         } else {
             null
         }
