@@ -1,0 +1,174 @@
+name: Release
+
+# Se ejecuta al publicar un release en GitHub con un tag de versión, por ejemplo v0.1.0. Compila el
+# APK firmado y el programa de la PC (con FFmpeg verificado), los adjunta al release junto con sus
+# checksums y reemplaza la descripción por las notas del CHANGELOG.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
+env:
+  # FFmpeg de https://github.com/GyanD/codexffmpeg (compilación "essentials", GPLv3). El hash se
+  # verifica antes de usarlo: si el archivo cambia, el release falla.
+  FFMPEG_VERSION: "9.1"
+  FFMPEG_SHA256: b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd
+
+jobs:
+  versiones:
+    name: Verificar versiones
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v7
+
+      - name: El tag coincide con la versión de ambas apps
+        run: |
+          ANDROID=$(grep -oP 'versionName = "\K[^"]+' android/app/build.gradle.kts)
+          PC=$(grep -oP '<Version>\K[^<]+' pc/Directory.Build.props)
+          if [ "v$ANDROID" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::El tag $GITHUB_REF_NAME no coincide con versionName ($ANDROID) en android/app/build.gradle.kts"
+            exit 1
+          fi
+          if [ "v$PC" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::El tag $GITHUB_REF_NAME no coincide con Version ($PC) en pc/Directory.Build.props"
+            exit 1
+          fi
+
+  android:
+    name: APK firmado
+    needs: versiones
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v7
+
+      - name: Validar el Gradle wrapper
+        uses: gradle/actions/wrapper-validation@v6
+
+      - name: Instalar JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Configurar Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+
+      # La llave va cifrada en signing/release.jks.enc (AES-256, PBKDF2). Solo el secreto
+      # SIGNING_PASSWORD permite descifrarla, y es también la contraseña del keystore.
+      - name: Preparar la llave de firma
+        env:
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          if [ -z "$SIGNING_PASSWORD" ]; then
+            echo "::error::Falta el secreto SIGNING_PASSWORD (ver docs/flujo-de-trabajo.md)"
+            exit 1
+          fi
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 \
+            -in ../signing/release.jks.enc -out "$RUNNER_TEMP/release.jks" -pass env:SIGNING_PASSWORD
+          echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - name: Pruebas unitarias y APK de release
+        env:
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          SIGNING_KEY_ALIAS: wakeywakey
+        run: ./gradlew --no-daemon testReleaseUnitTest assembleRelease
+
+      - name: Verificar la firma
+        run: |
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk | tee firma.txt
+          if grep -q "CN=Android Debug" firma.txt; then
+            echo "::error::El APK quedó firmado con la llave de debug"
+            exit 1
+          fi
+
+      - name: Notas de la versión
+        working-directory: .
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          awk -v version="$VERSION" '
+            /^## \[/ { if (found) exit; if (index($0, "[" version "]")) { found = 1; next } }
+            found
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "Versión $VERSION" > release-notes.md
+          fi
+          cat release-notes.md
+
+      - name: Adjuntar el APK al release
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK="wakey-wakey-${GITHUB_REF_NAME}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$APK"
+          sha256sum "$APK" > "$APK.sha256"
+          gh release upload "$GITHUB_REF_NAME" "$APK" "$APK.sha256" --clobber
+          gh release edit "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file release-notes.md
+
+  pc:
+    name: Programa de la PC
+    needs: versiones
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v7
+
+      - name: Instalar .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: pc/global.json
+
+      - name: Pruebas
+        working-directory: pc
+        run: dotnet test --solution WakeyWakey.slnx -c Release
+
+      - name: Publicar
+        working-directory: pc
+        run: >
+          dotnet publish src/WakeyWakey.Host/WakeyWakey.Host.csproj -c Release -r win-x64 --self-contained
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o "$RUNNER_TEMP/Wakey-Wakey"
+
+      - name: Descargar y verificar FFmpeg
+        run: |
+          T=$(cygpath -u "$RUNNER_TEMP")
+          ZIP="$T/ffmpeg.zip"
+          curl -sSfL -o "$ZIP"             "https://github.com/GyanD/codexffmpeg/releases/download/$FFMPEG_VERSION/ffmpeg-$FFMPEG_VERSION-essentials_build.zip"
+          echo "$FFMPEG_SHA256  $ZIP" | sha256sum -c -
+          mkdir -p "$T/ffmpeg-src" "$T/Wakey-Wakey/ffmpeg"
+          unzip -q "$ZIP" -d "$T/ffmpeg-src"
+          SRC=$(ls -d "$T"/ffmpeg-src/*/ | head -1)
+          cp "${SRC}bin/ffmpeg.exe" "${SRC}LICENSE" "$T/Wakey-Wakey/ffmpeg/"
+          cp "${SRC}README.txt" "$T/Wakey-Wakey/ffmpeg/README-ffmpeg.txt"
+          cp pc/THIRD-PARTY-NOTICES.md LICENSE "$T/Wakey-Wakey/"
+
+      - name: Adjuntar el programa al release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ZIP="wakey-wakey-pc-${GITHUB_REF_NAME}-win-x64.zip"
+          (cd "$(cygpath -u "$RUNNER_TEMP")" && 7z a -tzip -bd "$(cygpath -u "$GITHUB_WORKSPACE")/$ZIP" Wakey-Wakey > /dev/null)
+          sha256sum "$ZIP" > "$ZIP.sha256"
+          gh release upload "$GITHUB_REF_NAME" "$ZIP" "$ZIP.sha256" --clobber

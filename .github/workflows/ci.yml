@@ -1,0 +1,106 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Android - lint, pruebas y APK de debug
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v7
+
+      - name: Validar el Gradle wrapper
+        uses: gradle/actions/wrapper-validation@v6
+
+      - name: Instalar JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Configurar Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          # Caché de código abierto (MIT); evita el componente propietario de la caché "enhanced".
+          cache-provider: basic
+
+      - name: Lint
+        run: ./gradlew --no-daemon lintDebug
+
+      - name: Pruebas unitarias
+        run: ./gradlew --no-daemon testDebugUnitTest
+
+      - name: Compilar APK de debug
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Subir APK de debug
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-debug
+          path: android/app/build/outputs/apk/debug/*.apk
+          retention-days: 14
+
+      - name: Subir reportes
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: reportes-android
+          path: |
+            android/app/build/reports/
+            android/app/build/test-results/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  pc:
+    name: PC - compilación y pruebas
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: pc
+
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v7
+
+      - name: Instalar .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: pc/global.json
+
+      - name: Compilar
+        run: dotnet build WakeyWakey.slnx -c Release
+
+      - name: Pruebas
+        run: dotnet test --solution WakeyWakey.slnx -c Release --no-build
+
+      - name: Publicar el programa (sin FFmpeg)
+        run: >
+          dotnet publish src/WakeyWakey.Host/WakeyWakey.Host.csproj -c Release -r win-x64 --self-contained
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o publish
+
+      - name: Subir el programa
+        uses: actions/upload-artifact@v7
+        with:
+          name: pc-win-x64
+          path: pc/publish/
+          retention-days: 14
