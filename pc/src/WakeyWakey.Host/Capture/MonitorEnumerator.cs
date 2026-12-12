@@ -4,7 +4,9 @@ using WakeyWakey.Core.Protocol;
 namespace WakeyWakey.Host.Capture;
 
 /// <summary>Una pantalla tal como la numera DXGI (el mismo índice que usa ddagrab).</summary>
-internal sealed record MonitorInfoEx(int Index, string Name, int Left, int Top, int Width, int Height, bool Primary)
+/// <param name="Rotation">Giro configurado en Windows: 0, 90, 180 o 270 grados.</param>
+internal sealed record MonitorInfoEx(
+    int Index, string Name, int Left, int Top, int Width, int Height, bool Primary, int Rotation = 0)
 {
     public MonitorInfo ToProtocol() => new(Index, Name, Width, Height, Primary);
 }
@@ -43,7 +45,14 @@ internal static class MonitorEnumerator
                             rect.Top,
                             rect.Right - rect.Left,
                             rect.Bottom - rect.Top,
-                            rect.Left == 0 && rect.Top == 0));
+                            rect.Left == 0 && rect.Top == 0,
+                            description.Rotation switch
+                            {
+                                ModeRotation.Rotate90 => 90,
+                                ModeRotation.Rotate180 => 180,
+                                ModeRotation.Rotate270 => 270,
+                                _ => 0,
+                            }));
                     }
                 }
             }

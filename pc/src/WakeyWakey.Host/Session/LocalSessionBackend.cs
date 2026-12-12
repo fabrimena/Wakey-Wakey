@@ -53,7 +53,7 @@ internal sealed class LocalSessionBackend : ISessionBackend
         var desktop = _followInputDesktop ? Native.Win32.GetInputDesktopName() : null;
         var encoder = await DetectEncoderAsync(_ffmpeg, desktop is null ? null : $@"winsta0\{desktop}", ct)
             .ConfigureAwait(false);
-        var settings = new CaptureSettings(selected.Index, fps, bitrateKbps, encoder).Normalized();
+        var settings = new CaptureSettings(selected.Index, fps, bitrateKbps, encoder, selected.Rotation).Normalized();
         _input.Monitor = selected;
         _capturer.Start(settings);
         Log.Info($"Transmitiendo la pantalla {selected.Index} ({selected.Width}x{selected.Height}) con {encoder}, " +
