@@ -162,6 +162,79 @@ class PairingCryptoTest {
         val server = SRP6Server().apply { init(PairingCrypto.group, verifier, SHA256Digest(), SecureRandom()) }
         return Triple(server, salt, server.generateServerCredentials())
     }
+
+    @Test
+    fun srpServerSession_withClient_agreeOnSessionKey() {
+        val server = SrpServerSession("482913")
+        val client = SrpClientSession()
+        val (a, m1) = client.respond(server.salt, server.b, "482913")
+        val verified = server.verify(a, m1)
+        assertNotNull(verified)
+        val clientKey = client.confirm(verified!!.m2)
+        assertNotNull(clientKey)
+        assertArrayEquals(verified.sessionKey, clientKey)
+        assertEquals(PairingCrypto.KEY_LENGTH, clientKey!!.size)
+    }
+
+    @Test
+    fun srpServerSession_wrongPin_isRejected() {
+        val server = SrpServerSession("482913")
+        val (a, m1) = SrpClientSession().respond(server.salt, server.b, "000000")
+        assertNull(server.verify(a, m1))
+    }
+
+    @Test
+    fun srpServerSession_invalidA_isRejected() {
+        val server = SrpServerSession("482913")
+        // A = 0 (mod N) dejaría la clave de sesión predecible: BouncyCastle lo rechaza.
+        assertNull(server.verify(java.math.BigInteger.ZERO, java.math.BigInteger.ONE))
+        assertEquals(PairingCrypto.SALT_LENGTH, server.salt.size)
+    }
+
+    @Test
+    fun peerKind_missingOrUnknown_isPc() {
+        val pc = ProtocolJson.discovery(
+            org.json.JSONObject("""{"version":1,"id":"a","name":"PC","pairing":false,"pairingPort":47801,"controlPort":47802}"""),
+            "192.168.1.20",
+        )
+        assertEquals(PeerKind.PC, pc.kind)
+        assertEquals(PeerKind.PC, PeerKind.of("tostadora"))
+        assertEquals(PeerKind.RELAY, PeerKind.of("relay"))
+    }
+
+    @Test
+    fun relayMessages_roundTrip() {
+        val discovery = ProtocolJson.discovery(
+            ProtocolJson.parse(ProtocolJson.bytes(ProtocolJson.discoveryResponse("abc", "Relay", true, PeerKind.RELAY))),
+            "192.168.1.30",
+        )
+        assertEquals(DiscoveredPc("abc", "Relay", true, 47801, 47802, "192.168.1.30", PeerKind.RELAY), discovery)
+
+        val lan = listOf(LanEndpoint("192.168.1.30", 24, "192.168.1.255", ""))
+        val identity = PcIdentity("abc", "Relay", "Y2VydA==", lan, null, 47802, PeerKind.RELAY)
+        assertEquals(identity, ProtocolJson.pcIdentity(ProtocolJson.parse(ProtocolJson.bytes(ProtocolJson.pcIdentityJson(identity)))))
+        val withTailscale = identity.copy(tailscaleAddress = "100.101.102.103")
+        assertEquals(
+            withTailscale,
+            ProtocolJson.pcIdentity(ProtocolJson.parse(ProtocolJson.bytes(ProtocolJson.pcIdentityJson(withTailscale)))),
+        )
+
+        val welcome = Welcome("Relay", emptyList(), 0, lan, "100.101.102.103")
+        assertEquals(welcome, ProtocolJson.welcome(ProtocolJson.parse(ProtocolJson.bytes(ProtocolJson.welcomeJson(welcome)))))
+
+        val phone = ProtocolJson.phoneIdentityOf(ProtocolJson.phoneIdentity("id1", "Honor", "Y2VydA=="))
+        assertEquals(PhoneIdentity("id1", "Honor", "Y2VydA=="), phone)
+        val hello = ProtocolJson.helloOf(ProtocolJson.hello(Protocol.MODE_COMMAND, "Honor", 0, 0, 0, 0))
+        assertEquals(Hello(Protocol.VERSION, Protocol.MODE_COMMAND, "Honor"), hello)
+        assertEquals("AA:BB:CC:DD:EE:FF", ProtocolJson.wakeMac(ProtocolJson.wake("AA:BB:CC:DD:EE:FF")))
+        assertEquals("pin" to "m1", ProtocolJson.pairProofValues(ProtocolJson.pairProof("pin", "m1")))
+        assertTrue(ProtocolJson.pairDoneOk(ProtocolJson.pairDone()))
+    }
+
+    @Test(expected = ProtocolException::class)
+    fun phoneIdentity_incomplete_throwsProtocolException() {
+        ProtocolJson.phoneIdentityOf(org.json.JSONObject().put("phoneId", "x"))
+    }
 }
 
 /** Valores calculados por la PC (WakeyWakey.Core.Tests). Deben coincidir exactamente. */

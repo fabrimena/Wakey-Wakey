@@ -95,7 +95,7 @@ dependencies {
     ksp(libs.androidx.room.compiler)
 
     implementation(libs.androidx.biometric)
-    implementation(libs.bouncycastle.bcprov)
+    implementation(project(":protocol"))
 
     implementation(libs.androidx.profileinstaller)
 
