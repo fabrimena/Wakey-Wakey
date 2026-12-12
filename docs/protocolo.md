@@ -1,14 +1,18 @@
 # Protocolo
 
 Versión del protocolo: **1**. Las constantes están en `pc/src/WakeyWakey.Core/Protocol/` y en
-`android/app/src/main/java/com/fabrimena/wakeywakey/net/Protocol.kt`, y deben coincidir.
+`android/protocol/src/main/java/com/fabrimena/wakeywakey/net/Protocol.kt` (compartido por la app y el
+relay), y deben coincidir.
+
+El relay habla el mismo protocolo que la PC, con los mismos puertos: para la app es un equipo más, que
+solo acepta el modo `command` y el mensaje `Wake`. Ver [Relay](#relay).
 
 ## Puertos
 
 | Puerto | Transporte | Uso | Quién puede usarlo |
 |:---|:---|:---|:---|
 | 47800 | UDP | Descubrimiento | Red local |
-| 47801 | TCP | Vinculación | Red local, solo mientras la PC muestra un PIN |
+| 47801 | TCP | Vinculación | Red local, solo mientras la PC (o el relay) muestra un PIN |
 | 47802 | TCP + TLS 1.3 | Control | Red local y Tailscale, solo celulares vinculados |
 | 9 y 7 | UDP | Wake-on-LAN (lo recibe la tarjeta de red) | Red local |
 
@@ -23,6 +27,9 @@ El celular manda `WAKEY1?` por difusión al puerto 47800. Cada PC de la misma su
 
 `id` son los primeros 16 caracteres de la huella SHA-256 del certificado de la PC. La PC responde como
 máximo 20 veces por segundo.
+
+El relay agrega `"kind":"relay"`. Si el campo falta (como en la PC), el equipo es una PC. El mismo
+campo va en `PairPcIdentity`.
 
 ## Formato de los mensajes (TCP)
 
@@ -44,7 +51,7 @@ Los cuerpos JSON van en UTF-8 con nombres en camelCase. Los binarios son big-end
 | 0x04 | PairAccept | PC → C | `{"m2"}` (base64) |
 | 0x05 | PairReject | PC → C | `{"reason","attemptsLeft"}` |
 | 0x06 | PairPhoneIdentity | C → PC | cifrado: `{"phoneId","phoneName","certificate"}` |
-| 0x07 | PairPcIdentity | PC → C | cifrado: `{"pcId","pcName","certificate","lan":[…],"tailscaleAddress","controlPort"}` |
+| 0x07 | PairPcIdentity | PC → C | cifrado: `{"pcId","pcName","certificate","lan":[…],"tailscaleAddress","controlPort","kind"}` (`kind` solo en el relay) |
 | 0x08 | PairDone | C → PC | cifrado: `{"ok":true}` |
 | 0x10 | Hello | C → PC | `{"version","mode","phoneName","screenWidth","screenHeight","bitrateKbps","fps"}` |
 | 0x11 | Welcome | PC → C | `{"version","pcName","monitors":[…],"currentMonitor","lan":[…],"tailscaleAddress"}` |
@@ -57,7 +64,7 @@ Los cuerpos JSON van en UTF-8 con nombres en camelCase. Los binarios son big-end
 | 0x31 | SetQuality | C → PC | `{"bitrateKbps","fps"}` |
 | 0x32 | RequestKeyFrame | C → PC | vacío |
 | 0x33 | Ping | C → PC | `marca: u64` (cada segundo) |
-| 0x40 | Wake | C → PC | `{"mac"}`: la PC envía el paquete mágico a su red (reservado para la v0.3) |
+| 0x40 | Wake | C → relay | `{"mac"}`: el relay envía el paquete mágico a su red y responde con `Notice` |
 | 0x41 | Unpair | C → PC | vacío |
 | 0x42 | Bye | ambos | `{"reason"}` |
 | 0x50 | VideoConfig | PC → C | `{"codec":"h264","width","height","monitor","fps","bitrateKbps"}` |
@@ -65,7 +72,7 @@ Los cuerpos JSON van en UTF-8 con nombres en camelCase. Los binarios son big-end
 | 0x52 | Cursor | PC → C | `x: u16, y: u16, visible: u8` |
 | 0x53 | Pong | PC → C | la misma marca del Ping |
 | 0x54 | Monitors | PC → C | `[{"index","name","width","height","primary"}]` |
-| 0x5F | Notice | PC → C | `{"code","message"}` |
+| 0x5F | Notice | PC/relay → C | `{"code","message"}` |
 
 Motivos de `Bye`: `client`, `unpaired`, `replaced` (otro celular tomó el control), `kicked`
 (terminada desde la PC), `shutdown`.
@@ -110,3 +117,20 @@ Celular                                          PC (muestra el PIN)
 4. `bitrateKbps = 0` significa automático: 20 Mbps en la red local y 6 Mbps por Tailscale. `fps = 0`
    significa 60.
 5. Hay una sesión de control a la vez. Una nueva reemplaza a la anterior, que recibe `Bye("replaced")`.
+
+## Relay
+
+- Responde al descubrimiento y a la vinculación igual que la PC (con `kind = "relay"`), y solo desde
+  su misma subred. En `PairPcIdentity`, `lan` trae las redes del relay sin MAC (`"mac":""`).
+- En el puerto de control acepta `mode = "command"`. A `mode = "session"` responde `Bye` y cierra.
+- Por cada `Wake` válido responde un `Notice`:
+
+  | `code` | Significado |
+  |:---|:---|
+  | `wake-sent` | Envió el paquete mágico (3 veces, a los puertos 9 y 7, a la difusión de cada red y a `255.255.255.255`) |
+  | `wake-throttled` | No lo envió: la misma MAC ya se envió hace menos de 2 s, o se llegó al límite de 30 por minuto |
+
+  Una MAC inválida no recibe respuesta.
+- La app decide la ruta: si alguna red del celular contiene una dirección de la PC, envía el paquete
+  directo; si no, se conecta a los relays que están en la red de la PC (o a todos, si ninguno coincide)
+  y usa el primero que confirma.
