@@ -7,6 +7,7 @@ import com.fabrimena.wakeywakey.data.PcRepository
 import com.fabrimena.wakeywakey.data.local.AppDatabase
 import com.fabrimena.wakeywakey.net.LocalNetwork
 import com.fabrimena.wakeywakey.net.PcConnector
+import com.fabrimena.wakeywakey.net.RelayWaker
 import com.fabrimena.wakeywakey.security.AppLock
 import com.fabrimena.wakeywakey.security.DeviceKeys
 import kotlinx.coroutines.CoroutineScope
@@ -36,6 +37,8 @@ class AppContainer(context: Context) {
     val localNetwork: LocalNetwork by lazy { LocalNetwork(appContext) }
 
     val connector: PcConnector by lazy { PcConnector(keys, pcRepository, localNetwork) { phoneName } }
+
+    val relayWaker: RelayWaker by lazy { RelayWaker(connector) }
 
     /** Nombre que verá la PC en su lista de celulares vinculados. */
     val phoneName: String

@@ -294,7 +294,7 @@ private fun PhonesSection(
 
         if (pairing.open && pairing.pin != null) {
             Spacer(Modifier.height(8.dp))
-            Text("En la app de Wakey-Wakey, conectada a este mismo Wi-Fi: Agregar PC → elige este relay → escribe el PIN.", color = TextSecondary)
+            Text("En la app de Wakey-Wakey, conectada a este mismo Wi-Fi: Agregar equipo → elige este relay → escribe el PIN.", color = TextSecondary)
             Text(
                 pairing.pin.chunked(3).joinToString(" "),
                 fontSize = 44.sp,

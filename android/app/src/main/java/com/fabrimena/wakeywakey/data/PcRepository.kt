@@ -4,6 +4,7 @@ import com.fabrimena.wakeywakey.data.local.AppDatabase
 import com.fabrimena.wakeywakey.data.local.PcEntity
 import com.fabrimena.wakeywakey.net.LanEndpoint
 import com.fabrimena.wakeywakey.net.PcIdentity
+import com.fabrimena.wakeywakey.net.PeerKind
 import com.fabrimena.wakeywakey.net.PairingCrypto
 import com.fabrimena.wakeywakey.net.ProtocolJson
 import com.fabrimena.wakeywakey.net.Welcome
@@ -39,6 +40,7 @@ class PcRepository(database: AppDatabase, private val keys: DeviceKeys) {
                 controlPort = identity.controlPort,
                 pairedAt = System.currentTimeMillis(),
                 lastConnectedAt = null,
+                kind = PeerKind.of(identity.kind),
             ),
         )
     }
